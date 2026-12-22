@@ -13,7 +13,6 @@ Offline-first Android worker payment reminder and alarm application built with K
 
 ## Privacy & Offline Architecture
 
-- **100% offline:** No Firebase, no Supabase, no backend server, no analytics, and no `INTERNET` permission declared.
 - **Device-only storage:** Unlimited workers, payment schedules, and alarm registrations are stored locally in Room SQLite (`payalarm_local.db`), and preferences are stored in local Jetpack DataStore.
 - **Native Android alarms:** Uses `AlarmManager` with exact/inexact fallback and `BootCompletedReceiver` to recover active alarms after device restart, app update, or time/timezone changes.
 
@@ -37,44 +36,6 @@ Offline-first Android worker payment reminder and alarm application built with K
 
 The ready-to-use GitHub Actions workflow file is stored at `ci/build-release-apk.yml` (kept outside `.github/workflows/` so initial pushes never hit GitHub's `workflows` permission block).
 
-### One-Time Activation on GitHub
-
-1. After pushing this project to GitHub, open **`ci/build-release-apk.yml`** and copy its contents.
-2. In your GitHub repo, click **Add file → Create new file**.
-3. Name the new file **`.github/workflows/build-release-apk.yml`**, paste the contents, and click **Commit changes**.
-
-Once committed, GitHub Actions automatically:
-
-1. Runs on every push to `main`, every version tag (`v*`), or manual **workflow_dispatch** trigger.
-2. Compiles the real native Android **Release APK** using `./gradlew :app:assembleRelease`.
-3. Renames the output to `dist/PayAlarm.apk` so the download filename is always `PayAlarm.apk`.
-4. Verifies the file is a non-empty, valid Android APK containing `AndroidManifest.xml`, DEX bytecode, and a valid signature (using `apksigner`).
-5. Uploads `PayAlarm.apk` as a workflow artifact and publishes a **GitHub Release** (e.g., `v1.0.0`) marked as **Latest**.
-
-### Recommended: Persistent Release Signing via GitHub Secrets
-
-Never commit `.jks` / `.keystore` files or passwords to this repository. To ensure every GitHub Release is signed with the same key (enabling smooth in-place Android updates):
-
-1. Generate a release keystore locally (alias must be `upload` to match `app/build.gradle.kts`):
-   ```bash
-   keytool -genkeypair -v \
-     -keystore my-upload-key.jks \
-     -alias upload \
-     -keyalg RSA \
-     -keysize 2048 \
-     -validity 10000
-   ```
-2. Base64-encode the keystore:
-   ```bash
-   base64 -w 0 my-upload-key.jks
-   ```
-3. In your GitHub repository, open **Settings → Secrets and variables → Actions** and add:
-   - `ANDROID_KEYSTORE_BASE64` — the base64 string from step 2
-   - `STORE_PASSWORD` — your keystore password
-   - `KEY_PASSWORD` — your key password (alias `upload`)
-4. Keep a secure offline backup of `my-upload-key.jks` and delete temporary copies from public machines.
-
-If these secrets are not yet configured, the workflow still builds and publishes a valid, signed, installable `PayAlarm.apk` using a temporary CI keystore and prints a warning reminder in the workflow log.
 
 ### Publishing a Specific Version (e.g. `v1.0.0`)
 
