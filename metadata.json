@@ -1,0 +1,6 @@
+{
+  "name": "PayAlarm",
+  "description": "Offline-first Android worker payment reminder and alarm application.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

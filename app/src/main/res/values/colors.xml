@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="navy_background">#FF0F1B35</color>
+    <color name="navy_surface">#FF162447</color>
+    <color name="emerald_accent">#FF16A34A</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+</resources>

@@ -1,0 +1,173 @@
+name: Build and Release PayAlarm APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Release version tag (e.g. v1.0.0). Leave empty for automatic numbering."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: payalarm-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    name: Build Signed Android Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Prepare release version tag
+        id: version
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.release_version }}" ]]; then
+            TAG="${{ inputs.release_version }}"
+          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            PATCH=$(( ${{ github.run_number }} - 1 ))
+            TAG="v1.0.${PATCH}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Prepared release tag: ${TAG}"
+
+      - name: Configure release signing keystore (never committed)
+        id: signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="${RUNNER_TEMP}/my-upload-key.jks"
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$STORE_PASSWORD" && -n "$KEY_PASSWORD" ]]; then
+            echo "Using persistent signing keystore from GitHub Secrets."
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${STORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
+            echo "mode=secret" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 / STORE_PASSWORD / KEY_PASSWORD secrets are not configured. Generating an ephemeral CI keystore for this release. Add those GitHub Secrets so future releases can update in-place."
+            EPHEMERAL_PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -alias upload \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 3650 \
+              -storepass "$EPHEMERAL_PASS" \
+              -keypass "$EPHEMERAL_PASS" \
+              -dname "CN=PayAlarm CI, O=PayAlarm, C=US"
+            echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${EPHEMERAL_PASS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${EPHEMERAL_PASS}" >> "$GITHUB_ENV"
+            echo "mode=ephemeral" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android Release APK
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Rename and verify installable PayAlarm.apk
+        id: verify
+        shell: bash
+        run: |
+          APK_SOURCE="$(find app/build/outputs/apk/release -maxdepth 2 -name '*.apk' -type f | head -n 1)"
+          if [[ -z "$APK_SOURCE" || ! -f "$APK_SOURCE" ]]; then
+            echo "::error::No release APK found under app/build/outputs/apk/release/"
+            exit 1
+          fi
+
+          mkdir -p dist
+          cp "$APK_SOURCE" dist/PayAlarm.apk
+
+          if [[ ! -s dist/PayAlarm.apk ]]; then
+            echo "::error::dist/PayAlarm.apk is missing or empty."
+            exit 1
+          fi
+
+          # Verify the file is a valid Android APK package (not a web ZIP)
+          if ! unzip -l dist/PayAlarm.apk | grep -q "AndroidManifest.xml"; then
+            echo "::error::dist/PayAlarm.apk does not contain AndroidManifest.xml."
+            exit 1
+          fi
+
+          if ! unzip -l dist/PayAlarm.apk | grep -q "classes.*\.dex"; then
+            echo "::error::dist/PayAlarm.apk does not contain DEX bytecode."
+            exit 1
+          fi
+
+          # Verify APK signature with apksigner when available
+          APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -n "$APKSIGNER" ]]; then
+            "$APKSIGNER" verify --verbose dist/PayAlarm.apk
+          fi
+
+          SHA256="$(sha256sum dist/PayAlarm.apk | awk '{print $1}')"
+          SIZE_BYTES="$(stat -c%s dist/PayAlarm.apk)"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "size_bytes=${SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "Verified dist/PayAlarm.apk (${SIZE_BYTES} bytes, SHA-256: ${SHA256})"
+
+      - name: Clean up temporary keystore
+        if: always()
+        shell: bash
+        run: rm -f "${RUNNER_TEMP}/my-upload-key.jks"
+
+      - name: Upload PayAlarm.apk as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PayAlarm-apk-${{ steps.version.outputs.tag }}
+          path: dist/PayAlarm.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release with PayAlarm.apk
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: PayAlarm ${{ steps.version.outputs.tag }}
+          make_latest: true
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/PayAlarm.apk
+          body: |
+            ## PayAlarm ${{ steps.version.outputs.tag }} (Android Release)
+
+            **Direct APK Download:** `PayAlarm.apk` (attached below)
+
+            - **SHA-256:** `${{ steps.verify.outputs.sha256 }}`
+            - **Size:** `${{ steps.verify.outputs.size_bytes }}` bytes
+            - **Privacy:** 100% offline-first (no Firebase, no backend, no tracking, no `INTERNET` permission).
+            - **Signing:** `${{ steps.signing.outputs.mode == 'secret' && 'Persistent release keystore (GitHub Secrets)' || 'Ephemeral CI keystore (configure GitHub Secrets for in-place updates)' }}`
+
+            See the repository `README.md` for Android installation instructions.
