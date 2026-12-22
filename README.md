@@ -2,12 +2,12 @@
 
 Offline-first Android worker payment reminder and alarm application built with Kotlin, Jetpack Compose, Room (SQLite), native Android `AlarmManager`, and local notifications.
 
-[![DOWNLOAD PAYALARM FOR ANDROID](https://img.shields.io/badge/DOWNLOAD_PAYALARM_FOR_ANDROID-16A34A?style=for-the-badge&logo=android&logoColor=white)](https://github.com/USERNAME/REPOSITORY/releases/latest/download/PayAlarm.apk)
+[![DOWNLOAD PAYALARM FOR ANDROID](https://img.shields.io/badge/DOWNLOAD_PAYALARM_FOR_ANDROID-16A34A?style=for-the-badge&logo=android&logoColor=white)](https://github.com/nelymsjnrprog/PayAlarm-2/releases/latest/download/PayAlarm.apk)
 
 > **Direct Latest APK Link:**
-> `https://github.com/USERNAME/REPOSITORY/releases/latest/download/PayAlarm.apk`
+> `https://github.com/nelymsjnrprog/PayAlarm-2/releases/latest/download/PayAlarm.apk`
 >
-> **Important:** After pushing this repository to GitHub, replace `USERNAME` and `REPOSITORY` above with your real GitHub username and repository name. The link will point directly to the latest `PayAlarm.apk` published by GitHub Actions.
+> **All Releases:** [github.com/nelymsjnrprog/PayAlarm-2/releases](https://github.com/nelymsjnrprog/PayAlarm-2/releases)
 
 ---
 
@@ -21,7 +21,7 @@ Offline-first Android worker payment reminder and alarm application built with K
 
 ## Android Installation Instructions
 
-1. Tap **[DOWNLOAD PAYALARM FOR ANDROID](https://github.com/USERNAME/REPOSITORY/releases/latest/download/PayAlarm.apk)** on your Android phone to download `PayAlarm.apk` (or download it from the **Releases** page of this repository).
+1. Tap **[DOWNLOAD PAYALARM FOR ANDROID](https://github.com/nelymsjnrprog/PayAlarm-2/releases/latest/download/PayAlarm.apk)** on your Android phone to download `PayAlarm.apk` (or download it from the **[Releases](https://github.com/nelymsjnrprog/PayAlarm-2/releases)** page of this repository).
 2. Open the downloaded **`PayAlarm.apk`** file from your browser downloads or **Files** app.
 3. If Android asks for permission to install from this source, tap **Settings**, toggle **Allow from this source** ON, and return to the installer.
 4. Tap **Install**, then **Open** PayAlarm.
