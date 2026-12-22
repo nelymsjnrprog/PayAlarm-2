@@ -66,6 +66,9 @@ jobs:
             TAG="v1.0.${PATCH}"
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          VERSION_NAME="${TAG#v}"
+          echo "VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
           echo "Prepared release tag: ${TAG}"
 
       - name: Configure release signing keystore (never committed)
