@@ -39,6 +39,7 @@ enum class CurrencyOption(val code: String, val symbol: String, val label: Strin
     EUR("EUR", "€", "Euro (€)"),
     GBP("GBP", "£", "British Pound (£)"),
     NGN("NGN", "₦", "Nigerian Naira (₦)"),
+    GHS("GHS", "₵", "Ghanaian Cedi (₵)"),
     KES("KES", "KSh ", "Kenyan Shilling (KSh)"),
     ZAR("ZAR", "R", "South African Rand (R)"),
     INR("INR", "₹", "Indian Rupee (₹)")

@@ -32,7 +32,8 @@ class MainActivity : ComponentActivity() {
             paymentService = app.paymentService,
             alarmService = app.alarmService,
             notificationService = app.notificationService,
-            settingsStore = app.settingsStore
+            settingsStore = app.settingsStore,
+            updateCheckerService = app.updateCheckerService
         )
     }
 

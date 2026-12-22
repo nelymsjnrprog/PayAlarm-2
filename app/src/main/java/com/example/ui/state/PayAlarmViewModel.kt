@@ -3,6 +3,7 @@ package com.example.ui.state
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.core.util.FormatUtils
 import com.example.data.local.entity.AlarmRecordEntity
 import com.example.data.local.entity.WorkerEntity
 import com.example.data.settings.AppSettingsStore
@@ -18,6 +19,9 @@ import com.example.domain.model.PaymentWithWorker
 import com.example.service.alarm.AlarmService
 import com.example.service.notification.NotificationService
 import com.example.service.payment.PaymentService
+import com.example.service.update.AppUpdateInfo
+import com.example.service.update.UpdateCheckResult
+import com.example.service.update.UpdateCheckerService
 import com.example.service.worker.WorkerService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +36,11 @@ data class PermissionStatus(
     val canScheduleExactAlarms: Boolean = false
 )
 
+data class UpdateUiState(
+    val isChecking: Boolean = false,
+    val availableUpdate: AppUpdateInfo? = null
+)
+
 data class PayAlarmUiState(
     val workers: List<WorkerEntity> = emptyList(),
     val payments: List<PaymentWithWorker> = emptyList(),
@@ -39,6 +48,7 @@ data class PayAlarmUiState(
     val settings: AppSettings = AppSettings(),
     val metrics: DashboardMetrics = DashboardMetrics(),
     val permissions: PermissionStatus = PermissionStatus(),
+    val updateState: UpdateUiState = UpdateUiState(),
     val message: String? = null
 )
 
@@ -47,11 +57,14 @@ class PayAlarmViewModel(
     private val paymentService: PaymentService,
     private val alarmService: AlarmService,
     private val notificationService: NotificationService,
-    private val settingsStore: AppSettingsStore
+    private val settingsStore: AppSettingsStore,
+    private val updateCheckerService: UpdateCheckerService
 ) : ViewModel() {
 
     private val _permissions = MutableStateFlow(readPermissionStatus())
+    private val _updateState = MutableStateFlow(UpdateUiState())
     private val _message = MutableStateFlow<String?>(null)
+    private var didAutoCheckThisSession = false
 
     val message: StateFlow<String?> = _message.asStateFlow()
 
@@ -61,6 +74,7 @@ class PayAlarmViewModel(
         alarmService.alarmsFlow,
         settingsStore.settingsFlow,
         _permissions,
+        _updateState,
         _message
     ) { values ->
         @Suppress("UNCHECKED_CAST")
@@ -71,11 +85,30 @@ class PayAlarmViewModel(
         val alarms = values[2] as List<AlarmRecordEntity>
         val settings = values[3] as AppSettings
         val permissions = values[4] as PermissionStatus
-        val msg = values[5] as String?
+        val updateState = values[5] as UpdateUiState
+        val msg = values[6] as String?
 
         val now = System.currentTimeMillis()
-        val pendingPayments = payments.filter { it.status != PaymentStatus.PAID }
-        val overdueCount = pendingPayments.count { it.isOverdue(now) }
+        val startOfToday = FormatUtils.startOfDayMillis(now)
+
+        val unpaidPayments = payments.filter { it.status != PaymentStatus.PAID }
+        val overduePayments = unpaidPayments.filter { it.dueAtMillis < startOfToday }
+        val upcomingPayments = unpaidPayments
+            .filter { it.dueAtMillis >= startOfToday }
+            .sortedBy { it.dueAtMillis }
+
+        // Group upcoming payments by calendar day and sum ONLY the earliest upcoming day.
+        val nextDayPayments = if (upcomingPayments.isEmpty()) {
+            emptyList()
+        } else {
+            val earliestDayKey = FormatUtils.dayKey(upcomingPayments.first().dueAtMillis)
+            upcomingPayments.filter { FormatUtils.dayKey(it.dueAtMillis) == earliestDayKey }
+        }
+        val nextDayMatchingCurrency = nextDayPayments.filter { it.currencyCode == settings.currency.code }
+        val summedDayPayments = nextDayMatchingCurrency.ifEmpty { nextDayPayments }
+        val upcomingDueTotalCents = summedDayPayments.sumOf { it.amountCents }
+        val upcomingDueCurrency = summedDayPayments.firstOrNull()?.currencyCode ?: settings.currency.code
+
         val activeAlarms = alarms.filter {
             it.status == AlarmStatus.SCHEDULED || it.status == AlarmStatus.SNOOZED
         }
@@ -87,13 +120,17 @@ class PayAlarmViewModel(
             alarms = alarms,
             settings = settings,
             permissions = permissions,
+            updateState = updateState,
             message = msg,
             metrics = DashboardMetrics(
                 activeWorkerCount = workers.count { it.isActive },
-                pendingPaymentCount = pendingPayments.size,
-                overduePaymentCount = overdueCount,
+                upcomingPaymentCount = upcomingPayments.size,
+                overduePaymentCount = overduePayments.size,
                 armedAlarmCount = activeAlarms.size,
-                totalPendingCents = pendingPayments.sumOf { it.amountCents },
+                upcomingDueTotalCents = upcomingDueTotalCents,
+                upcomingDueCurrencyCode = upcomingDueCurrency,
+                upcomingDueDateMillis = nextDayPayments.firstOrNull()?.dueAtMillis,
+                upcomingDueCount = nextDayPayments.size,
                 nextAlarmMillis = nextAlarm?.triggerAtMillis,
                 nextAlarmLabel = nextAlarm?.label
             )
@@ -104,6 +141,18 @@ class PayAlarmViewModel(
         initialValue = PayAlarmUiState(permissions = readPermissionStatus())
     )
 
+    init {
+        viewModelScope.launch {
+            val settings = settingsStore.getSnapshot()
+            val oneDayMillis = 24 * 60 * 60 * 1_000L
+            val isDueForCheck = System.currentTimeMillis() - settings.lastUpdateCheckMillis >= oneDayMillis
+            if (settings.autoCheckUpdates && isDueForCheck && !didAutoCheckThisSession) {
+                didAutoCheckThisSession = true
+                runUpdateCheck(manual = false)
+            }
+        }
+    }
+
     fun refreshPermissions() {
         _permissions.value = readPermissionStatus()
     }
@@ -112,30 +161,93 @@ class PayAlarmViewModel(
         _message.value = null
     }
 
+    fun checkForUpdatesNow() {
+        viewModelScope.launch {
+            runUpdateCheck(manual = true)
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _updateState.value = _updateState.value.copy(availableUpdate = null)
+    }
+
+    fun updateAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setAutoCheckUpdates(enabled)
+            _message.value = if (enabled) {
+                "Daily update checks enabled."
+            } else {
+                "Auto-update checks turned off."
+            }
+        }
+    }
+
+    private suspend fun runUpdateCheck(manual: Boolean) {
+        if (_updateState.value.isChecking) return
+        _updateState.value = _updateState.value.copy(isChecking = true)
+        val result = updateCheckerService.checkForUpdate()
+        settingsStore.setLastUpdateCheckMillis(System.currentTimeMillis())
+
+        when (result) {
+            is UpdateCheckResult.UpdateAvailable -> {
+                _updateState.value = UpdateUiState(
+                    isChecking = false,
+                    availableUpdate = result.info
+                )
+            }
+            is UpdateCheckResult.UpToDate -> {
+                _updateState.value = _updateState.value.copy(isChecking = false)
+                if (manual) _message.value = "PayAlarm is up to date."
+            }
+            is UpdateCheckResult.Error -> {
+                _updateState.value = _updateState.value.copy(isChecking = false)
+                if (manual) _message.value = result.message
+            }
+        }
+    }
+
     fun addWorker(
         name: String,
         role: String,
         phoneOrRef: String,
         defaultAmountCents: Long,
         payCycle: PayCycle,
+        startDateMillis: Long,
+        scheduleFirstPayment: Boolean,
         notes: String
     ) {
         if (name.isBlank()) {
-            _message.value = "Enter a worker name to continue."
+            _message.value = "Enter a worker name."
             return
         }
         viewModelScope.launch {
-            val currency = uiState.value.settings.currency.code
-            workerService.addWorker(
+            val settings = uiState.value.settings
+            val workerId = workerService.addWorker(
                 name = name,
                 role = role,
                 phoneOrRef = phoneOrRef,
                 defaultAmountCents = defaultAmountCents,
-                currencyCode = currency,
+                currencyCode = settings.currency.code,
                 payCycle = payCycle,
+                startDateMillis = startDateMillis,
                 notes = notes
             )
-            _message.value = "Worker saved locally."
+            if (scheduleFirstPayment && defaultAmountCents > 0L) {
+                val firstDueMillis = FormatUtils.calculateFirstDueMillis(startDateMillis, payCycle)
+                paymentService.schedulePayment(
+                    workerId = workerId,
+                    amountCents = defaultAmountCents,
+                    currencyCode = settings.currency.code,
+                    dueAtMillis = firstDueMillis,
+                    leadMinutes = settings.defaultLeadTime.minutesBefore,
+                    payCycle = payCycle,
+                    alarmEnabled = true,
+                    notes = notes
+                )
+                _message.value = "Worker added & first alarm set."
+            } else {
+                _message.value = "Worker saved."
+            }
         }
     }
 
@@ -171,9 +283,9 @@ class PayAlarmViewModel(
                 notes = notes
             )
             _message.value = if (alarmEnabled) {
-                "Payment scheduled and native alarm registered."
+                "Payment scheduled & alarm set."
             } else {
-                "Payment scheduled locally."
+                "Payment scheduled."
             }
         }
     }
@@ -181,14 +293,14 @@ class PayAlarmViewModel(
     fun markPaymentPaid(paymentId: Long) {
         viewModelScope.launch {
             paymentService.markAsPaid(paymentId)
-            _message.value = "Payment marked as paid. Alarm cancelled."
+            _message.value = "Marked paid."
         }
     }
 
     fun togglePaymentAlarm(payment: PaymentWithWorker) {
         viewModelScope.launch {
             paymentService.toggleAlarm(payment)
-            _message.value = if (payment.alarmEnabled) "Alarm disabled." else "Alarm armed."
+            _message.value = if (payment.alarmEnabled) "Alarm off." else "Alarm armed."
         }
     }
 
@@ -203,9 +315,9 @@ class PayAlarmViewModel(
         viewModelScope.launch {
             val count = alarmService.rescheduleAllActiveAlarms()
             _message.value = if (count == 0) {
-                "No active alarms waiting to re-sync."
+                "No active alarms."
             } else {
-                "Re-registered $count active alarm(s) with AlarmManager."
+                "Re-synced $count alarm(s)."
             }
         }
     }
@@ -215,9 +327,9 @@ class PayAlarmViewModel(
             refreshPermissions()
             val sent = notificationService.showTestNotification(uiState.value.settings)
             _message.value = if (sent) {
-                "Local payment alarm notification dispatched."
+                "Test alert sent."
             } else {
-                "Grant notification permission to preview local alerts."
+                "Enable notifications first."
             }
         }
     }
@@ -241,7 +353,7 @@ class PayAlarmViewModel(
     fun clearPaidHistory() {
         viewModelScope.launch {
             paymentService.clearPaidHistory()
-            _message.value = "Paid payment history cleared."
+            _message.value = "Paid history cleared."
         }
     }
 
@@ -256,7 +368,8 @@ class PayAlarmViewModel(
             paymentService: PaymentService,
             alarmService: AlarmService,
             notificationService: NotificationService,
-            settingsStore: AppSettingsStore
+            settingsStore: AppSettingsStore,
+            updateCheckerService: UpdateCheckerService
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -265,7 +378,8 @@ class PayAlarmViewModel(
                     paymentService = paymentService,
                     alarmService = alarmService,
                     notificationService = notificationService,
-                    settingsStore = settingsStore
+                    settingsStore = settingsStore,
+                    updateCheckerService = updateCheckerService
                 ) as T
             }
         }

@@ -1,7 +1,11 @@
 package com.example.ui.navigation
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +22,8 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -30,12 +36,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -44,6 +52,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.BuildConfig
 import com.example.R
 import com.example.ui.screens.AlarmsScreen
 import com.example.ui.screens.OverviewScreen
@@ -98,6 +107,7 @@ fun PayAlarmAppShell(
     onRequestNotificationPermission: () -> Unit,
     onRequestExactAlarmPermission: () -> Unit
 ) {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -252,6 +262,8 @@ fun PayAlarmAppShell(
                                 onToggleVibration = viewModel::updateVibration,
                                 onSelectLeadTime = viewModel::updateLeadTime,
                                 onSelectCurrency = viewModel::updateCurrency,
+                                onToggleAutoCheckUpdates = viewModel::updateAutoCheckUpdates,
+                                onCheckForUpdatesNow = viewModel::checkForUpdatesNow,
                                 onClearPaidHistory = viewModel::clearPaidHistory
                             )
                         }
@@ -259,5 +271,45 @@ fun PayAlarmAppShell(
                 }
             }
         }
+    }
+
+    val availableUpdate = uiState.updateState.availableUpdate
+    if (availableUpdate != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissUpdateDialog,
+            title = { Text("Update Available (${availableUpdate.latestTag})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Installed: v${BuildConfig.VERSION_NAME} → Latest: ${availableUpdate.latestTag}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (availableUpdate.releaseNotesSummary.isNotBlank()) {
+                        Text(
+                            text = availableUpdate.releaseNotesSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(availableUpdate.downloadUrl))
+                        runCatching { context.startActivity(intent) }
+                        viewModel.dismissUpdateDialog()
+                    },
+                    modifier = Modifier.testTag("download_update_button")
+                ) {
+                    Text("Download Update")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissUpdateDialog) {
+                    Text("Later")
+                }
+            }
+        )
     }
 }

@@ -15,46 +15,43 @@
     <string name="action_delete">Delete</string>
     <string name="action_add">Add</string>
     <string name="action_enable">Enable</string>
-    <string name="action_open_settings">Open Settings</string>
-    <string name="status_offline_only">100% Offline • Device-Only</string>
+    <string name="action_open_settings">Settings</string>
+    <string name="status_offline_only">Offline</string>
     <string name="status_active">Active</string>
     <string name="status_inactive">Inactive</string>
 
     <!-- Overview Screen -->
-    <string name="overview_greeting">Payroll Command</string>
-    <string name="overview_subtitle">All schedules and alarms run locally on this device.</string>
     <string name="overview_total_due">Upcoming Due</string>
     <string name="overview_active_workers">Workers</string>
-    <string name="overview_pending_payments">Pending</string>
-    <string name="overview_armed_alarms">Armed Alarms</string>
-    <string name="overview_next_alarm">Next Payment Alarm</string>
-    <string name="overview_no_alarm">No payment alarms armed yet</string>
-    <string name="overview_no_alarm_hint">Add a worker and schedule a payment reminder to arm native Android alarms.</string>
-    <string name="overview_system_readiness">Android Alarm Readiness</string>
-    <string name="overview_recent_activity">Upcoming Schedule</string>
-    <string name="overview_empty_schedule_title">Foundation Ready</string>
-    <string name="overview_empty_schedule_body">PayAlarm uses Room SQLite, native AlarmManager, and boot recovery. Zero cloud services or tracking.</string>
+    <string name="overview_pending_payments">Upcoming</string>
+    <string name="overview_armed_alarms">Alarms</string>
+    <string name="overview_next_alarm">Next Alarm</string>
+    <string name="overview_no_alarm">No alarm armed</string>
+    <string name="overview_recent_activity">Upcoming</string>
+    <string name="overview_empty_schedule_title">No Payments Yet</string>
+    <string name="overview_empty_schedule_body">Add a worker to schedule alerts.</string>
     <string name="overview_cta_add_worker">Add Worker</string>
-    <string name="overview_cta_schedule_payment">Schedule Payment</string>
+    <string name="overview_cta_schedule_payment">Schedule</string>
 
     <!-- Workers Screen -->
     <string name="workers_title">Workers</string>
-    <string name="workers_subtitle">Unlimited local roster stored in SQLite.</string>
+    <string name="workers_subtitle">Tap + to add a worker and pay schedule.</string>
     <string name="workers_empty_title">No Workers Yet</string>
-    <string name="workers_empty_body">Add contractors, staff, or vendors to organize recurring payment schedules.</string>
+    <string name="workers_empty_body">Add a worker, pay amount, start date, and cycle.</string>
     <string name="workers_add">Add Worker</string>
     <string name="worker_name_label">Full Name</string>
-    <string name="worker_role_label">Role / Trade</string>
-    <string name="worker_rate_label">Default Pay Amount</string>
+    <string name="worker_role_label">Role (Optional)</string>
+    <string name="worker_rate_label">Pay Amount</string>
     <string name="worker_cycle_label">Pay Cycle</string>
+    <string name="worker_start_label">Start Date &amp; Time</string>
     <string name="worker_phone_label">Phone or Reference (Optional)</string>
     <string name="worker_notes_label">Notes (Optional)</string>
 
     <!-- Payments Screen -->
     <string name="payments_title">Payments</string>
-    <string name="payments_subtitle">Track due, overdue, and paid schedules.</string>
-    <string name="payments_empty_title">No Scheduled Payments</string>
-    <string name="payments_empty_body">Create a payment entry to trigger exact Android AlarmManager reminders when due.</string>
+    <string name="payments_subtitle">Upcoming, overdue, and paid schedules.</string>
+    <string name="payments_empty_title">No Payments</string>
+    <string name="payments_empty_body">Schedule a payment to arm an offline alarm.</string>
     <string name="payments_add">Schedule Payment</string>
     <string name="payments_mark_paid">Mark Paid</string>
     <string name="payments_filter_all">All</string>
@@ -64,38 +61,35 @@
 
     <!-- Alarms Screen -->
     <string name="alarms_title">Alarms</string>
-    <string name="alarms_subtitle">Native AlarmManager &amp; boot recovery monitor.</string>
-    <string name="alarms_empty_title">No Alarms Scheduled</string>
-    <string name="alarms_empty_body">Alarms are registered directly with Android AlarmManager so they fire reliably offline even after restart.</string>
-    <string name="alarms_test_button">Send Test Alert</string>
-    <string name="alarms_resync_button">Re-sync Alarms</string>
-    <string name="alarms_resync_done">Active alarms re-registered with AlarmManager.</string>
-    <string name="alarms_test_sent">Local payment alarm notification dispatched.</string>
+    <string name="alarms_subtitle">Native AlarmManager &amp; boot recovery.</string>
+    <string name="alarms_empty_title">No Alarms</string>
+    <string name="alarms_empty_body">Armed payment alarms appear here.</string>
+    <string name="alarms_test_button">Test Alert</string>
+    <string name="alarms_resync_button">Re-sync</string>
     <string name="alarms_boot_recovery">Boot Recovery</string>
-    <string name="alarms_boot_recovery_desc">Automatically restores active alarms after reboot or time change.</string>
-    <string name="alarms_exact_permission">Exact Alarm Access</string>
-    <string name="alarms_notification_permission">Notification Permission</string>
-    <string name="alarms_granted">Granted</string>
-    <string name="alarms_action_needed">Required</string>
-    <string name="alarms_inexact_fallback">Fallback mode</string>
+    <string name="alarms_boot_recovery_desc">Restores active alarms after restart.</string>
+    <string name="alarms_exact_permission">Exact Alarms</string>
+    <string name="alarms_notification_permission">Notifications</string>
+    <string name="alarms_granted">Ready</string>
+    <string name="overview_system_readiness">Alarm Readiness</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Local preferences, alarm sound &amp; privacy.</string>
-    <string name="settings_section_alerts">Alarm &amp; Notification Sound</string>
+    <string name="settings_subtitle">Sound, currency, and privacy.</string>
+    <string name="settings_section_alerts">Alarm Sound</string>
     <string name="settings_section_defaults">Payment Defaults</string>
-    <string name="settings_section_architecture">Offline Storage &amp; Privacy</string>
+    <string name="settings_section_architecture">Privacy &amp; Storage</string>
     <string name="settings_sound_enabled">Enable Alarm Sound</string>
-    <string name="settings_vibration_enabled">Enable Vibration</string>
-    <string name="settings_tone_label">Alarm Sound Channel</string>
-    <string name="settings_lead_time_label">Default Reminder Lead Time</string>
+    <string name="settings_vibration_enabled">Vibration</string>
+    <string name="settings_tone_label">Sound Channel</string>
+    <string name="settings_lead_time_label">Reminder Lead Time</string>
     <string name="settings_currency_label">Default Currency</string>
-    <string name="settings_privacy_title">Device-Only Guarantee</string>
-    <string name="settings_privacy_desc">No Firebase, no Supabase, no backend server, no analytics, and no internet permission declared.</string>
-    <string name="settings_storage_label">Local SQLite Engine</string>
-    <string name="settings_storage_value">Room (SQLite) • Device Private</string>
-    <string name="settings_version_label">Architecture Stage</string>
-    <string name="settings_version_value">Foundation v1.0 (Native Android)</string>
+    <string name="settings_privacy_title">Device-Only</string>
+    <string name="settings_privacy_desc">No Firebase, no backend, no analytics, and no internet permission.</string>
+    <string name="settings_storage_label">Database</string>
+    <string name="settings_storage_value">Room SQLite (Local)</string>
+    <string name="settings_version_label">Version</string>
+    <string name="settings_version_value">1.0 (Native Android)</string>
     <string name="settings_clear_history">Clear Paid History</string>
 
     <!-- Notification Channels -->
@@ -108,5 +102,5 @@
     <string name="notif_payment_due_title">Payment Due: %1$s</string>
     <string name="notif_payment_due_body">%1$s is due now. Tap to open PayAlarm.</string>
     <string name="notif_test_title">PayAlarm Test Reminder</string>
-    <string name="notif_test_body">Native local notifications are configured and working offline.</string>
+    <string name="notif_test_body">Offline local notifications are working.</string>
 </resources>

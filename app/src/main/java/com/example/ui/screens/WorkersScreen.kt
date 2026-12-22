@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -40,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,10 +57,12 @@ import com.example.R
 import com.example.core.util.FormatUtils
 import com.example.data.local.entity.WorkerEntity
 import com.example.domain.model.PayCycle
+import com.example.ui.components.DateTimePickerRow
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FinancialCard
 import com.example.ui.components.StatusPill
 import com.example.ui.state.PayAlarmUiState
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +74,8 @@ fun WorkersScreen(
         phoneOrRef: String,
         defaultAmountCents: Long,
         payCycle: PayCycle,
+        startDateMillis: Long,
+        scheduleFirstPayment: Boolean,
         notes: String
     ) -> Unit,
     onToggleActive: (WorkerEntity) -> Unit,
@@ -103,18 +110,11 @@ fun WorkersScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.workers_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = stringResource(R.string.workers_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.workers_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
             }
 
             if (uiState.workers.isNotEmpty()) {
@@ -122,7 +122,7 @@ fun WorkersScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search workers by name or role") },
+                        placeholder = { Text("Search workers") },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Outlined.Search,
@@ -179,8 +179,8 @@ fun WorkersScreen(
         AddWorkerBottomSheet(
             currencySymbol = uiState.settings.currency.symbol,
             onDismiss = { showAddSheet = false },
-            onSave = { name, role, phone, amountCents, cycle, notes ->
-                onAddWorker(name, role, phone, amountCents, cycle, notes)
+            onSave = { name, role, phone, amountCents, cycle, startMillis, autoSchedule, notes ->
+                onAddWorker(name, role, phone, amountCents, cycle, startMillis, autoSchedule, notes)
                 showAddSheet = false
             }
         )
@@ -231,6 +231,13 @@ private fun WorkerRowCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (worker.startDateMillis > 0L) {
+                    Text(
+                        text = "Starts ${FormatUtils.formatDateTime(worker.startDateMillis)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (worker.defaultAmountCents > 0L) {
                     Text(
                         text = FormatUtils.formatMoney(worker.defaultAmountCents, worker.currencyCode),
@@ -277,16 +284,31 @@ private fun WorkerRowCard(
 private fun AddWorkerBottomSheet(
     currencySymbol: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Long, PayCycle, String) -> Unit
+    onSave: (String, String, String, Long, PayCycle, Long, Boolean, String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val defaultStartMillis = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.HOUR_OF_DAY, 1)
+        }.timeInMillis
+    }
+
     var name by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var rateText by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var selectedCycle by remember { mutableStateOf(PayCycle.MONTHLY) }
+    var startDateMillis by remember { mutableLongStateOf(defaultStartMillis) }
+    var scheduleFirstPayment by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
+
+    val previewDueMillis = remember(startDateMillis, selectedCycle) {
+        FormatUtils.calculateFirstDueMillis(startDateMillis, selectedCycle)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -296,6 +318,7 @@ private fun AddWorkerBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -322,20 +345,14 @@ private fun AddWorkerBottomSheet(
             )
 
             OutlinedTextField(
-                value = role,
-                onValueChange = { role = it },
-                label = { Text(stringResource(R.string.worker_role_label)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
                 value = rateText,
                 onValueChange = { rateText = it },
                 label = { Text("${stringResource(R.string.worker_rate_label)} ($currencySymbol)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("worker_amount_input")
             )
 
             Text(
@@ -353,6 +370,48 @@ private fun AddWorkerBottomSheet(
                     )
                 }
             }
+
+            Text(
+                text = stringResource(R.string.worker_start_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            DateTimePickerRow(
+                selectedMillis = startDateMillis,
+                onDateTimeChange = { startDateMillis = it }
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Arm First Payment Alarm",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Due ${FormatUtils.formatDateTime(previewDueMillis)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                Switch(
+                    checked = scheduleFirstPayment,
+                    onCheckedChange = { scheduleFirstPayment = it }
+                )
+            }
+
+            OutlinedTextField(
+                value = role,
+                onValueChange = { role = it },
+                label = { Text(stringResource(R.string.worker_role_label)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             OutlinedTextField(
                 value = phone,
@@ -384,7 +443,16 @@ private fun AddWorkerBottomSheet(
                             errorText = "Worker name is required."
                         } else {
                             val amountCents = FormatUtils.parseAmountToCents(rateText) ?: 0L
-                            onSave(name, role, phone, amountCents, selectedCycle, notes)
+                            onSave(
+                                name,
+                                role,
+                                phone,
+                                amountCents,
+                                selectedCycle,
+                                startDateMillis,
+                                scheduleFirstPayment,
+                                notes
+                            )
                         }
                     },
                     modifier = Modifier.testTag("save_worker_button")

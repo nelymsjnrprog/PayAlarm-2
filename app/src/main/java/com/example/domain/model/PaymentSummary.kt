@@ -23,10 +23,14 @@ data class PaymentWithWorker(
 
 data class DashboardMetrics(
     val activeWorkerCount: Int = 0,
-    val pendingPaymentCount: Int = 0,
+    val upcomingPaymentCount: Int = 0,
     val overduePaymentCount: Int = 0,
     val armedAlarmCount: Int = 0,
-    val totalPendingCents: Long = 0L,
+    /** Sum of unpaid upcoming payments falling on the earliest upcoming pay day only. */
+    val upcomingDueTotalCents: Long = 0L,
+    val upcomingDueCurrencyCode: String = "USD",
+    val upcomingDueDateMillis: Long? = null,
+    val upcomingDueCount: Int = 0,
     val nextAlarmMillis: Long? = null,
     val nextAlarmLabel: String? = null
 )
@@ -35,5 +39,7 @@ data class AppSettings(
     val currency: CurrencyOption = CurrencyOption.USD,
     val defaultLeadTime: LeadTimeOption = LeadTimeOption.ONE_HOUR,
     val soundMode: AlarmSoundMode = AlarmSoundMode.SYSTEM_ALARM,
-    val vibrationEnabled: Boolean = true
+    val vibrationEnabled: Boolean = true,
+    val autoCheckUpdates: Boolean = false,
+    val lastUpdateCheckMillis: Long = 0L
 )

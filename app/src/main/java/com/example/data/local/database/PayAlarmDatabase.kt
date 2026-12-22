@@ -5,6 +5,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.local.dao.AlarmDao
 import com.example.data.local.dao.PaymentDao
 import com.example.data.local.dao.WorkerDao
@@ -18,7 +20,7 @@ import com.example.data.local.entity.WorkerEntity
         PaymentEntity::class,
         AlarmRecordEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -30,6 +32,14 @@ abstract class PayAlarmDatabase : RoomDatabase() {
     companion object {
         private const val DATABASE_NAME = "payalarm_local.db"
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE workers ADD COLUMN start_date_millis INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         @Volatile
         private var instance: PayAlarmDatabase? = null
 
@@ -40,7 +50,7 @@ abstract class PayAlarmDatabase : RoomDatabase() {
                     PayAlarmDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .addMigrations(MIGRATION_1_2)
                     .build()
                     .also { instance = it }
             }

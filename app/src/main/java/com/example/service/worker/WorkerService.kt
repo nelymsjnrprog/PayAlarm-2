@@ -19,6 +19,7 @@ class WorkerService(private val workerDao: WorkerDao) {
         defaultAmountCents: Long,
         currencyCode: String,
         payCycle: PayCycle,
+        startDateMillis: Long,
         notes: String
     ): Long {
         val entity = WorkerEntity(
@@ -28,6 +29,7 @@ class WorkerService(private val workerDao: WorkerDao) {
             defaultAmountCents = defaultAmountCents.coerceAtLeast(0L),
             currencyCode = currencyCode,
             payCycle = payCycle,
+            startDateMillis = startDateMillis,
             notes = notes.trim(),
             isActive = true,
             createdAtMillis = System.currentTimeMillis()

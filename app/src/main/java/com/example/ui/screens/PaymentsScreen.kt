@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,7 +17,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AlarmOff
@@ -42,7 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,12 +59,14 @@ import com.example.data.local.entity.WorkerEntity
 import com.example.domain.model.PayCycle
 import com.example.domain.model.PaymentStatus
 import com.example.domain.model.PaymentWithWorker
+import com.example.ui.components.DateTimePickerRow
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FinancialCard
 import com.example.ui.components.StatusPill
 import com.example.ui.state.PayAlarmUiState
 import com.example.ui.theme.Amber100
 import com.example.ui.theme.Amber700
+import java.util.Calendar
 
 private enum class PaymentFilter(val labelRes: Int) {
     ALL(R.string.payments_filter_all),
@@ -121,18 +124,11 @@ fun PaymentsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.payments_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = stringResource(R.string.payments_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.payments_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
             }
 
             item {
@@ -156,7 +152,7 @@ fun PaymentsScreen(
                         body = if (hasWorkers) {
                             stringResource(R.string.payments_empty_body)
                         } else {
-                            "Add at least one worker before scheduling payment reminders."
+                            "Add a worker first."
                         },
                         primaryActionLabel = if (hasWorkers) {
                             stringResource(R.string.payments_add)
@@ -240,7 +236,7 @@ private fun PaymentScheduleCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Due ${FormatUtils.formatDateTime(payment.dueAtMillis)}",
+                        text = FormatUtils.formatDateTime(payment.dueAtMillis),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -342,6 +338,16 @@ private fun SchedulePaymentSheet(
     onSave: (Long, Long, Long, PayCycle, Boolean, String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val defaultDueMillis = remember {
+        Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 9)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
     var selectedWorker by remember { mutableStateOf(workers.first()) }
     var amountText by remember {
         mutableStateOf(
@@ -350,21 +356,11 @@ private fun SchedulePaymentSheet(
             } else ""
         )
     }
-    var selectedDuePresetIndex by remember { mutableIntStateOf(1) }
+    var dueAtMillis by remember { mutableLongStateOf(defaultDueMillis) }
     var selectedCycle by remember { mutableStateOf(selectedWorker.payCycle) }
     var alarmEnabled by remember { mutableStateOf(true) }
     var notes by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
-
-    val duePresets = remember {
-        val now = System.currentTimeMillis()
-        listOf(
-            "In 15 min" to (now + 15 * 60_000L),
-            "Tomorrow" to (now + 24 * 60 * 60_000L),
-            "In 7 days" to (now + 7 * 24 * 60 * 60_000L),
-            "In 30 days" to (now + 30L * 24 * 60 * 60_000L)
-        )
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -374,6 +370,7 @@ private fun SchedulePaymentSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -385,7 +382,7 @@ private fun SchedulePaymentSheet(
             )
 
             Text(
-                text = "Select Worker",
+                text = "Worker",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -412,7 +409,7 @@ private fun SchedulePaymentSheet(
                     amountText = it
                     errorText = null
                 },
-                label = { Text("Payment Amount ($currencySymbol)") },
+                label = { Text("Amount ($currencySymbol)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 isError = errorText != null,
                 supportingText = errorText?.let { msg -> { Text(msg) } },
@@ -423,17 +420,28 @@ private fun SchedulePaymentSheet(
             )
 
             Text(
-                text = "Due Date",
+                text = "Due Date & Time",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            DateTimePickerRow(
+                selectedMillis = dueAtMillis,
+                onDateTimeChange = { dueAtMillis = it }
+            )
+
+            Text(
+                text = "Pay Cycle",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                duePresets.forEachIndexed { index, pair ->
+                PayCycle.entries.forEach { cycle ->
                     FilterChip(
-                        selected = selectedDuePresetIndex == index,
-                        onClick = { selectedDuePresetIndex = index },
-                        label = { Text(pair.first) }
+                        selected = selectedCycle == cycle,
+                        onClick = { selectedCycle = cycle },
+                        label = { Text(cycle.label) }
                     )
                 }
             }
@@ -443,18 +451,11 @@ private fun SchedulePaymentSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Arm Native AlarmManager",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Fires offline even if app is closed or restarted.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "Arm Alarm",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Switch(
                     checked = alarmEnabled,
                     onCheckedChange = { alarmEnabled = it }
@@ -481,12 +482,12 @@ private fun SchedulePaymentSheet(
                     onClick = {
                         val cents = FormatUtils.parseAmountToCents(amountText)
                         if (cents == null || cents <= 0L) {
-                            errorText = "Enter a valid payment amount."
+                            errorText = "Enter a valid amount."
                         } else {
                             onSave(
                                 selectedWorker.id,
                                 cents,
-                                duePresets[selectedDuePresetIndex].second,
+                                dueAtMillis,
                                 selectedCycle,
                                 alarmEnabled,
                                 notes

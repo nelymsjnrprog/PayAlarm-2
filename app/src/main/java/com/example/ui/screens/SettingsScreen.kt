@@ -12,10 +12,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -29,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.domain.model.AlarmSoundMode
 import com.example.domain.model.CurrencyOption
@@ -45,6 +50,8 @@ fun SettingsScreen(
     onToggleVibration: (Boolean) -> Unit,
     onSelectLeadTime: (LeadTimeOption) -> Unit,
     onSelectCurrency: (CurrencyOption) -> Unit,
+    onToggleAutoCheckUpdates: (Boolean) -> Unit,
+    onCheckForUpdatesNow: () -> Unit,
     onClearPaidHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -73,6 +80,80 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            item {
+                FinancialCard {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "App Updates",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Auto-Check for Updates",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Checks GitHub Releases once daily (off by default).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.autoCheckUpdates,
+                                onCheckedChange = onToggleAutoCheckUpdates,
+                                modifier = Modifier.testTag("auto_check_updates_switch")
+                            )
+                        }
+
+                        KeyValueRow(
+                            label = "Installed Version",
+                            value = "v${BuildConfig.VERSION_NAME}"
+                        )
+
+                        OutlinedButton(
+                            onClick = onCheckForUpdatesNow,
+                            enabled = !uiState.updateState.isChecking,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("check_updates_button")
+                        ) {
+                            if (uiState.updateState.isChecking) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Checking...")
+                            } else {
+                                Text("Check for Updates")
+                            }
+                        }
+                    }
                 }
             }
 
@@ -117,7 +198,7 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Pulse device when payment reminders fire.",
+                                    text = "Pulse device when reminders fire.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -195,7 +276,7 @@ fun SettingsScreen(
                             )
                         }
                         Text(
-                            text = stringResource(R.string.settings_privacy_desc),
+                            text = "No Firebase, no backend, and no tracking. Worker data stays in local SQLite; internet is used only for optional GitHub update checks.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -203,10 +284,6 @@ fun SettingsScreen(
                         KeyValueRow(
                             label = stringResource(R.string.settings_storage_label),
                             value = stringResource(R.string.settings_storage_value)
-                        )
-                        KeyValueRow(
-                            label = stringResource(R.string.settings_version_label),
-                            value = stringResource(R.string.settings_version_value)
                         )
                         OutlinedButton(
                             onClick = onClearPaidHistory,

@@ -6,6 +6,7 @@ import com.example.data.settings.AppSettingsStore
 import com.example.service.alarm.AlarmService
 import com.example.service.notification.NotificationService
 import com.example.service.payment.PaymentService
+import com.example.service.update.UpdateCheckerService
 import com.example.service.worker.WorkerService
 
 class PayAlarmApplication : Application() {
@@ -15,6 +16,7 @@ class PayAlarmApplication : Application() {
     val notificationService: NotificationService by lazy { NotificationService(this) }
     val alarmService: AlarmService by lazy { AlarmService(this, database.alarmDao()) }
     val workerService: WorkerService by lazy { WorkerService(database.workerDao()) }
+    val updateCheckerService: UpdateCheckerService by lazy { UpdateCheckerService() }
     val paymentService: PaymentService by lazy {
         PaymentService(
             paymentDao = database.paymentDao(),
